@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:18
+    container_name: reservehub-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reservehub
+      POSTGRES_PASSWORD: reservehub_dev_password
+      POSTGRES_DB: reservehub
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reservehub -d reservehub"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
