@@ -1,0 +1,562 @@
+# ReserveHub API設計書
+
+## 1. API設計方針
+
+### 1-1. 基本方針
+
+| 項目 | 方針 |
+|---|---|
+| API形式 | REST API |
+| HTTP通信 | HTTPS |
+| データ形式 | JSON |
+| 文字コード | UTF-8 |
+| APIのベースパス | `/api` |
+| 日時形式 | ISO 8601 |
+| 認証方式 | セッション認証（Cookie）を想定 |
+| バックエンド | Next.js Route Handler |
+| DB | PostgreSQL |
+
+### 1-2. HTTPメソッド
+
+| メソッド | 用途 |
+|---|---|
+| GET | データ取得 |
+| POST | データ登録・アクション実行 |
+| PATCH | データの一部更新 |
+| DELETE | データ削除 |
+
+### 1-3. 認証・認可
+
+| 権限 | アクセス可能な機能 |
+|---|---|
+| 未ログイン | ログイン・新規登録 |
+| USER | 予約・予約一覧・アカウント管理 |
+| ADMIN | USERの機能 + 管理者機能 |
+
+すべての保護対象APIで、バックエンド側の認証・認可チェックを行う。
+
+画面側で管理者向けボタンを非表示にするだけではなく、API側でも権限を確認する。
+
+---
+
+## 2. API一覧
+
+### 2-1. 認証関連
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| AUTH-01 | POST | `/api/auth/signup` | ユーザー登録 | 不要 |
+| AUTH-02 | POST | `/api/auth/login` | ログイン | 不要 |
+| AUTH-03 | POST | `/api/auth/logout` | ログアウト | 必要 |
+| AUTH-04 | GET | `/api/auth/me` | ログインユーザー取得 | 必要 |
+
+### 2-2. アカウント関連
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| USER-01 | GET | `/api/users/me` | アカウント情報取得 | 必要 |
+| USER-02 | PATCH | `/api/users/me` | アカウント情報更新 | 必要 |
+| USER-03 | PATCH | `/api/users/me/password` | パスワード変更 | 必要 |
+| USER-04 | DELETE | `/api/users/me` | アカウント削除 | 必要 |
+
+### 2-3. 会議室関連
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| ROOM-01 | GET | `/api/rooms` | 会議室一覧取得 | USER以上 |
+| ROOM-02 | GET | `/api/rooms/:roomId` | 会議室詳細取得 | ADMIN |
+| ROOM-03 | POST | `/api/rooms` | 会議室登録 | ADMIN |
+| ROOM-04 | PATCH | `/api/rooms/:roomId` | 会議室情報更新 | ADMIN |
+| ROOM-05 | PATCH | `/api/rooms/:roomId/status` | 利用停止・再開 | ADMIN |
+| ROOM-06 | DELETE | `/api/rooms/:roomId` | 会議室論理削除 | ADMIN |
+
+### 2-4. 利用可能時間関連
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| AVAIL-01 | GET | `/api/rooms/:roomId/availability` | 利用可能時間取得 | USER以上 |
+| AVAIL-02 | POST | `/api/rooms/:roomId/availability/batch` | 週単位の一括登録 | ADMIN |
+| AVAIL-03 | PATCH | `/api/availabilities/:availabilityId` | 利用可能時間変更 | ADMIN |
+| AVAIL-04 | DELETE | `/api/availabilities/:availabilityId` | 利用可能時間削除 | ADMIN |
+
+### 2-5. 予約関連
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| RES-01 | POST | `/api/reservations` | 予約登録 | USER |
+| RES-02 | GET | `/api/reservations/me` | 自分の予約一覧取得 | USER |
+| RES-03 | PATCH | `/api/reservations/:reservationId/cancel` | 予約キャンセル | USER |
+
+### 2-6. 管理者向け予約管理
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| ADMIN-RES-01 | GET | `/api/admin/reservations` | 全予約一覧取得 | ADMIN |
+| ADMIN-RES-02 | GET | `/api/admin/reservations/:reservationId` | 予約詳細取得 | ADMIN |
+
+### 2-7. ユーザー管理
+
+| No. | HTTP | エンドポイント | 処理 | 認証 |
+|---|---|---|---|---|
+| ADMIN-USER-01 | GET | `/api/admin/users` | ユーザー一覧取得 | ADMIN |
+| ADMIN-USER-02 | PATCH | `/api/admin/users/:userId/role` | ユーザー権限変更 | ADMIN |
+
+---
+
+## 3. API詳細設計
+
+## 3-1. ユーザー登録
+
+### AUTH-01：POST `/api/auth/signup`
+
+**概要**
+
+新規ユーザーを登録する。
+
+**リクエストボディ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| name | string | ○ | 氏名 |
+| email | string | ○ | メールアドレス |
+| password | string | ○ | パスワード |
+
+**リクエスト例**
+
+```json
+{
+  "name": "山田太郎",
+  "email": "yamada@example.com",
+  "password": "password123"
+}
+```
+
+**レスポンス例：201 Created**
+
+```json
+{
+  "message": "ユーザー登録が完了しました"
+}
+```
+
+**主なエラー**
+
+| HTTPステータス | 内容 |
+|---|---|
+| 400 | 入力値不正 |
+| 409 | メールアドレス重複 |
+
+**処理ルール**
+
+- roleはサーバー側で `USER` を設定する。
+- パスワードはハッシュ化して保存する。
+- クライアントからroleを指定できないようにする。
+
+---
+
+## 3-2. ログイン
+
+### AUTH-02：POST `/api/auth/login`
+
+**概要**
+
+メールアドレスとパスワードでログインする。
+
+**リクエストボディ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| email | string | ○ | メールアドレス |
+| password | string | ○ | パスワード |
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "user": {
+    "id": 1,
+    "name": "山田太郎",
+    "email": "yamada@example.com",
+    "role": "USER"
+  }
+}
+```
+
+**処理ルール**
+
+- メールアドレスからユーザーを検索する。
+- 削除済みユーザーはログイン不可とする。
+- パスワードハッシュを検証する。
+- 認証成功後、セッションCookieを発行する。
+- CookieにはHttpOnly、Secure、SameSiteなどの適切な属性を設定する。
+
+---
+
+## 3-3. 会議室一覧取得
+
+### ROOM-01：GET `/api/rooms`
+
+**概要**
+
+利用可能な会議室一覧を取得する。
+
+**クエリパラメータ**
+
+なし。
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "rooms": [
+    {
+      "id": 1,
+      "name": "会議室A",
+      "description": "8名用会議室",
+      "capacity": 8,
+      "isActive": true
+    },
+    {
+      "id": 2,
+      "name": "会議室B",
+      "description": "4名用会議室",
+      "capacity": 4,
+      "isActive": true
+    }
+  ]
+}
+```
+
+**処理ルール**
+
+- 削除済み会議室は取得対象外とする。
+- 利用停止中の会議室は通常の予約画面には表示しない。
+- 管理者画面では利用停止状態を確認できるようにする。
+
+---
+
+## 3-4. 利用可能時間取得
+
+### AVAIL-01：GET `/api/rooms/:roomId/availability`
+
+**概要**
+
+指定した会議室の利用可能時間と予約状況を取得する。
+
+**パスパラメータ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| roomId | number | ○ | 会議室ID |
+
+**クエリパラメータ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| from | string | ○ | 取得開始日時 |
+| to | string | ○ | 取得終了日時 |
+
+**リクエスト例**
+
+```http
+GET /api/rooms/1/availability?from=2026-11-16T00:00:00%2B09:00&to=2026-11-23T00:00:00%2B09:00
+```
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "roomId": 1,
+  "availabilities": [
+    {
+      "id": 10,
+      "startAt": "2026-11-17T09:00:00+09:00",
+      "endAt": "2026-11-17T12:00:00+09:00"
+    }
+  ],
+  "reservations": [
+    {
+      "id": 100,
+      "startAt": "2026-11-17T10:00:00+09:00",
+      "endAt": "2026-11-17T11:00:00+09:00",
+      "status": "RESERVED"
+    }
+  ]
+}
+```
+
+**処理ルール**
+
+- 指定された期間と重なるデータを取得する。
+- USERには他ユーザーの氏名やメールアドレスを公開しない。
+- ADMINには管理画面用の追加情報を返すことができる。
+- キャンセル済み予約は予約枠として扱わない。
+
+---
+
+## 3-5. 予約登録
+
+### RES-01：POST `/api/reservations`
+
+**概要**
+
+指定した会議室・日時で予約を登録する。
+
+**リクエストボディ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| roomId | number | ○ | 会議室ID |
+| startAt | string | ○ | 予約開始日時 |
+| endAt | string | ○ | 予約終了日時 |
+
+**リクエスト例**
+
+```json
+{
+  "roomId": 1,
+  "startAt": "2026-11-20T09:00:00+09:00",
+  "endAt": "2026-11-20T10:00:00+09:00"
+}
+```
+
+**レスポンス例：201 Created**
+
+```json
+{
+  "reservation": {
+    "id": 101,
+    "roomId": 1,
+    "startAt": "2026-11-20T09:00:00+09:00",
+    "endAt": "2026-11-20T10:00:00+09:00",
+    "status": "RESERVED"
+  }
+}
+```
+
+**処理ルール**
+
+- ユーザーIDは認証済みセッションから取得する。
+- リクエストボディのuserIdは受け付けない。
+- 会議室が利用可能であることを確認する。
+- 利用可能時間内に予約が収まることを確認する。
+- 予約期限を確認する。
+- 30分単位であることを確認する。
+- 同一会議室の予約重複をDB制約で防止する。
+- 登録処理はトランザクション内で実行する。
+
+**主なエラー**
+
+| HTTPステータス | 内容 |
+|---|---|
+| 400 | 入力値不正 |
+| 401 | 未認証 |
+| 403 | 予約期限超過などの業務ルール違反 |
+| 404 | 会議室が存在しない |
+| 409 | 予約時間の重複・予約競合 |
+
+---
+
+## 3-6. 自分の予約一覧取得
+
+### RES-02：GET `/api/reservations/me`
+
+**概要**
+
+ログインユーザー自身の予約一覧を取得する。
+
+**クエリパラメータ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| status | string | - | 予約状態による絞り込み |
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "reservations": [
+    {
+      "id": 101,
+      "room": {
+        "id": 1,
+        "name": "会議室A"
+      },
+      "startAt": "2026-11-20T09:00:00+09:00",
+      "endAt": "2026-11-20T10:00:00+09:00",
+      "status": "RESERVED"
+    }
+  ]
+}
+```
+
+**処理ルール**
+
+- ユーザーIDはセッションから取得する。
+- 他ユーザーの予約情報は取得できない。
+- 予約日時の降順など、表示順序を統一する。
+
+---
+
+## 3-7. 予約キャンセル
+
+### RES-03：PATCH `/api/reservations/:reservationId/cancel`
+
+**概要**
+
+ログインユーザー自身の予約をキャンセルする。
+
+**パスパラメータ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| reservationId | number | ○ | 予約ID |
+
+**リクエストボディ**
+
+なし。
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "message": "予約をキャンセルしました",
+  "reservation": {
+    "id": 101,
+    "status": "CANCELED"
+  }
+}
+```
+
+**処理ルール**
+
+- 対象予約のuser_idとログインユーザーIDを照合する。
+- 予約状態がRESERVEDであることを確認する。
+- キャンセル期限を確認する。
+- statusをCANCELEDに更新する。
+- トランザクション内で処理する。
+
+---
+
+## 3-8. 管理者向け予約一覧取得
+
+### ADMIN-RES-01：GET `/api/admin/reservations`
+
+**概要**
+
+管理者が全ユーザーの予約情報を取得する。
+
+**クエリパラメータ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| name | string | - | ユーザー名検索 |
+| email | string | - | メールアドレス検索 |
+| status | string | - | 予約状態 |
+| from | string | - | 予約開始日時の検索範囲 |
+| to | string | - | 予約開始日時の検索範囲 |
+| page | number | - | ページ番号 |
+| limit | number | - | 取得件数 |
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "reservations": [
+    {
+      "id": 101,
+      "user": {
+        "id": 1,
+        "name": "山田太郎",
+        "email": "yamada@example.com"
+      },
+      "room": {
+        "id": 1,
+        "name": "会議室A"
+      },
+      "startAt": "2026-11-20T09:00:00+09:00",
+      "endAt": "2026-11-20T10:00:00+09:00",
+      "status": "RESERVED"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 1
+  }
+}
+```
+
+**処理ルール**
+
+- ADMIN権限を確認する。
+- 氏名・メールアドレス・予約状態で絞り込む。
+- ページネーションに対応する。
+- 管理者による予約キャンセル機能は設けない。
+
+---
+
+## 4. 共通レスポンス・エラー設計
+
+### 4-1. 成功レスポンス
+
+成功時は処理内容に応じたHTTPステータスを返す。
+
+| ステータス | 用途 |
+|---|---|
+| 200 OK | 取得・更新・キャンセル成功 |
+| 201 Created | 新規登録成功 |
+| 204 No Content | レスポンスボディなしの削除成功 |
+
+### 4-2. エラーレスポンス形式
+
+```json
+{
+  "error": {
+    "code": "RESERVATION_CONFLICT",
+    "message": "指定された時間帯は既に予約されています"
+  }
+}
+```
+
+### 4-3. 共通エラーコード
+
+| HTTP | code | 説明 |
+|---|---|---|
+| 400 | VALIDATION_ERROR | 入力値不正 |
+| 401 | UNAUTHORIZED | 未認証 |
+| 403 | FORBIDDEN | 権限不足 |
+| 404 | NOT_FOUND | 対象データなし |
+| 409 | CONFLICT | データ競合・重複 |
+| 500 | INTERNAL_SERVER_ERROR | サーバー内部エラー |
+
+---
+
+## 5. セキュリティ方針
+
+- 認証が必要なAPIはセッションを検証する。
+- ADMIN専用APIはサーバー側でroleを確認する。
+- userIdをリクエストから信用せず、セッションから取得する。
+- 他人の予約にアクセスできないようにする。
+- パスワードをレスポンスに含めない。
+- パスワードは安全なハッシュアルゴリズムで保存する。
+- CookieにはHttpOnly、Secure、SameSiteを適切に設定する。
+- Cookie認証を採用する場合、CSRF対策を行う。
+- SQLはパラメータ化クエリを利用する。
+- 入力値のバリデーションをバックエンドで実施する。
+
+---
+
+## 6. APIとトランザクション設計の対応
+
+| API | トランザクション |
+|---|---|
+| POST /api/reservations | 予約登録 |
+| PATCH /api/reservations/:id/cancel | 予約キャンセル |
+| POST /api/rooms/:id/availability/batch | 利用可能時間一括登録 |
+| PATCH /api/availabilities/:id | 利用可能時間変更 |
+| DELETE /api/availabilities/:id | 利用可能時間削除 |
+| PATCH /api/rooms/:id/status | 会議室利用停止・再開 |
+| DELETE /api/rooms/:id | 会議室論理削除 |
+| DELETE /api/users/me | ユーザー論理削除 |
+| PATCH /api/admin/users/:id/role | ユーザー権限変更 |
