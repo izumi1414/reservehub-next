@@ -1,36 +1,101 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ReserveHub
 
-## Getting Started
+会議室の利用可能時間を管理し、ユーザーが空き状況を確認して予約できるWebアプリケーションです。
 
-First, run the development server:
+## 技術構成
+
+- Next.js / React / TypeScript
+- PostgreSQL
+- Prisma ORM 7
+- Tailwind CSS
+
+## 開発環境の起動
+
+### 1. 依存パッケージをインストール
+
+```bash
+npm install
+```
+
+### 2. 環境変数を設定
+
+`.env.example` を `.env` にコピーし、接続先の `DATABASE_URL` と初期管理者の環境変数を設定してください。`.env` はGit管理対象外です。記載されている値は開発用の例なので、実際の認証情報に置き換えてください。接続情報やパスワードをコミットしないでください。
+
+```bash
+cp .env.example .env
+```
+
+### 3. PostgreSQLを起動
+
+Docker Composeで開発用DBを起動できます。ホスト側ポートは5434です。
+
+```bash
+docker compose up -d db
+```
+
+### 4. マイグレーションとPrisma Clientを適用
+
+コマンドを実行する前に、`DATABASE_URL` が意図したDBを指していることを確認してください。`migrate deploy` は指定されたDBを変更します。
+
+```bash
+npx prisma validate --config prisma7.config.ts
+npx prisma migrate status --config prisma7.config.ts
+npx prisma migrate deploy --config prisma7.config.ts
+npx prisma generate --config prisma7.config.ts
+```
+
+`migrate deploy` は未適用のマイグレーションを適用しますが、スキーマの差分検出やPrisma Clientの生成は行いません。スキーマを変更した場合や依存パッケージをインストールした後は、必要に応じて `prisma generate` を実行してください。
+
+### 5. 初期管理者を作成
+
+DBのマイグレーション適用後に、環境変数から初期管理者を作成します。
+
+```bash
+npm run db:seed
+```
+
+シードは再実行可能です。同じメールアドレスの管理者がすでにいる場合は既存データを変更せず、一般ユーザーがそのメールアドレスを使用している場合はエラーで終了します。パスワードは8文字以上で、英大文字・英小文字・数字を含めてください。bcryptの制限によりUTF-8で72バイトを超えるパスワードは使用できません。`.env.example` の初期パスワードは例示用なので、利用前に必ず変更してください。
+
+### 6. 開発サーバーを起動
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ブラウザーで [http://localhost:3000](http://localhost:3000) を開きます。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## DB制約テスト
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+開発用・本番用DBではなく、DB名が `_test` で終わる専用のPostgreSQLを使用してください。テストごとにトランザクションを取り消しますが、PostgreSQLの採番値は元に戻らないため、専用DBが必要です。
 
-## Learn More
+以下は一時的なローカルテストDBをDockerで起動する例です。
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+docker run -d --rm --name reservehub-db-test -p 127.0.0.1:5435:5432 \
+  -e POSTGRES_USER=constraint_test \
+  -e POSTGRES_PASSWORD=constraint_test_local_only \
+  -e POSTGRES_DB=reservehub_test \
+  postgres:18
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+DBが接続可能になるまで待ちます。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+docker exec reservehub-db-test pg_isready -U constraint_test -d reservehub_test
+```
 
-## Deploy on Vercel
+接続先を環境変数に設定し、マイグレーションを適用してからテストを実行します。
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+export TEST_DATABASE_URL='postgresql://constraint_test:constraint_test_local_only@127.0.0.1:5435/reservehub_test?schema=public'
+DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy --config prisma7.config.ts
+npm run test:db
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`TEST_DATABASE_URL` の接続先が正しいことを確認してから実行してください。テストスクリプトはDBを作成・リセットしません。DB制約と初期管理者シードを検証しますが、アプリケーションの業務ルールやAPIの同時実行は対象外です。
+
+テスト終了後は、一時DBのコンテナを停止します。
+
+```bash
+docker stop reservehub-db-test
+```
