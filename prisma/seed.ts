@@ -1,10 +1,7 @@
 import "dotenv/config";
-import bcrypt from "bcrypt";
 import { Prisma, PrismaClient, UserRole } from "../app/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-
-const BCRYPT_SALT_ROUNDS = 12;
-const BCRYPT_MAX_PASSWORD_BYTES = 72;
+import { hashPassword, validatePassword } from "../src/lib/auth/password";
 
 function requiredEnv(name: string): string {
   const value = process.env[name]?.trim();
@@ -12,18 +9,6 @@ function requiredEnv(name: string): string {
     throw new Error(`環境変数 ${name} を設定してください。`);
   }
   return value;
-}
-
-function validatePassword(password: string): void {
-  if (Array.from(password).length < 8) {
-    throw new Error("初期管理者パスワードは8文字以上にしてください。");
-  }
-  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-    throw new Error("初期管理者パスワードには英大文字・英小文字・数字をすべて含めてください。");
-  }
-  if (Buffer.byteLength(password, "utf8") > BCRYPT_MAX_PASSWORD_BYTES) {
-    throw new Error("bcryptで使用できる初期管理者パスワードはUTF-8で72バイト以内です。");
-  }
 }
 
 async function main(): Promise<void> {
@@ -63,7 +48,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
+    const passwordHash = await hashPassword(password);
 
     try {
       await prisma.user.create({

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:db": "node --test tests/db/*.test.mjs",
+    "test:auth": "tsx --test tests/auth/*.test.ts",
     "db:seed": "prisma db seed --config prisma7.config.ts"
   },
   "dependencies": {
