@@ -6,13 +6,13 @@ export function TextField({ label, hint, id, ...props }: TextFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-xs font-semibold text-slate-600">
         {label}
       </label>
       <input
         id={id}
         aria-describedby={hintId}
-        className="mt-2 block h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
+        className="mt-2 block h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
         {...props}
       />
       {hint && (
