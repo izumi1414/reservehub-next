@@ -2,6 +2,7 @@ import { Prisma } from "../../../app/generated/prisma/client";
 import { ApiError } from "../auth/http";
 import { prisma } from "../prisma";
 import { hasActiveReservations } from "../reservations/active";
+import { lockRoom, roomNotFound } from "./lock";
 import type { CreateRoomInput, UpdateRoomInput } from "./validation";
 
 const roomSelect = {
@@ -22,31 +23,12 @@ export function toRoomView(room: RoomRecord): RoomView {
   return { ...room, id: room.id.toString() };
 }
 
-function roomNotFound(): ApiError {
-  return new ApiError(404, "NOT_FOUND", "会議室が見つかりません。");
-}
-
 function isNameConflict(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
 function nameConflict(): ApiError {
   return new ApiError(409, "ROOM_NAME_ALREADY_EXISTS", "同じ名称の会議室が既に存在します。");
-}
-
-// 利用停止・削除・予約登録・利用可能時間の変更が競合しないよう、会議室行を先にロックする。
-async function lockRoom(tx: Prisma.TransactionClient, roomId: bigint): Promise<{ isActive: boolean }> {
-  const rows = await tx.$queryRaw<{ is_active: boolean }[]>`
-    SELECT is_active
-    FROM rooms
-    WHERE id = ${roomId} AND deleted_at IS NULL
-    FOR UPDATE
-  `;
-  const room = rows[0];
-  if (!room) {
-    throw roomNotFound();
-  }
-  return { isActive: room.is_active };
 }
 
 export async function listRooms(options: { includeInactive: boolean }): Promise<RoomView[]> {

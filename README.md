@@ -119,6 +119,12 @@ npm run test:auth
 npm run test:rooms
 ```
 
+利用可能時間管理API（認可・一括登録の原子性・予約との競合・同時実行）のテストも同じテストDBで実行できます。
+
+```bash
+npm run test:availability
+```
+
 テスト終了後は、一時DBのコンテナを停止します。
 
 ```bash
