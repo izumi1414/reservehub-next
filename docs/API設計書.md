@@ -214,7 +214,9 @@
 
 **クエリパラメータ**
 
-なし。
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| includeInactive | boolean | - | `true` の場合、利用停止中の会議室も含める（ADMIN専用）。省略時は `false` |
 
 **レスポンス例：200 OK**
 
@@ -222,18 +224,22 @@
 {
   "rooms": [
     {
-      "id": 1,
+      "id": "1",
       "name": "会議室A",
       "description": "8名用会議室",
       "capacity": 8,
-      "isActive": true
+      "isActive": true,
+      "createdAt": "2026-11-17T01:00:00.000Z",
+      "updatedAt": "2026-11-17T01:00:00.000Z"
     },
     {
-      "id": 2,
+      "id": "2",
       "name": "会議室B",
       "description": "4名用会議室",
       "capacity": 4,
-      "isActive": true
+      "isActive": true,
+      "createdAt": "2026-11-17T01:00:00.000Z",
+      "updatedAt": "2026-11-17T01:00:00.000Z"
     }
   ]
 }
@@ -242,8 +248,81 @@
 **処理ルール**
 
 - 削除済み会議室は取得対象外とする。
-- 利用停止中の会議室は通常の予約画面には表示しない。
-- 管理者画面では利用停止状態を確認できるようにする。
+- 利用停止中の会議室は通常の予約画面には表示しない（`includeInactive` 省略時は `isActive = true` のみ返す）。
+- 管理者画面では `includeInactive=true` を指定して利用停止状態を確認できるようにする。USERが指定した場合は403を返す。
+- `includeInactive` に `true` / `false` 以外を指定した場合は400を返す。
+- IDはBIGINTのため、JSONでは文字列で返す（認証APIと同様）。
+
+**主なエラー**
+
+| HTTPステータス | 内容 |
+|---|---|
+| 400 | クエリパラメータ不正 |
+| 401 | 未認証 |
+| 403 | `includeInactive=true` をADMIN以外が指定 |
+
+### ROOM-02：GET `/api/rooms/:roomId`
+
+指定した会議室の詳細を取得する（ADMIN）。レスポンスは `{ "room": { ... } }` で、項目はROOM-01の1件分と同じ。削除済み、または形式が不正なIDは404を返す。
+
+### ROOM-03：POST `/api/rooms`
+
+会議室を登録する（ADMIN）。
+
+**リクエストボディ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| name | string | ○ | 会議室名（前後の空白を除いて1〜100文字） |
+| description | string | - | 説明（1000文字以内、省略時は空文字） |
+| capacity | number | ○ | 定員（1〜1000の整数） |
+
+- 未定義のプロパティ（`isActive` など）を含むリクエストは400を返す。登録直後の利用状態は常に利用可能。
+- 削除されていない会議室と同名の場合は409（`ROOM_NAME_ALREADY_EXISTS`）を返す。
+- 成功時は201で `{ "room": { ... } }` を返す。
+
+### ROOM-04：PATCH `/api/rooms/:roomId`
+
+会議室情報を更新する（ADMIN）。`name` / `description` / `capacity` のうち変更する項目のみ指定する（1項目以上必須。ルールはROOM-03と同じ）。利用状態と削除済みフラグはこのAPIでは変更できない。
+
+| HTTPステータス | 内容 |
+|---|---|
+| 200 | 更新後の `{ "room": { ... } }` |
+| 400 | 入力値不正・変更項目なし |
+| 404 | 会議室が存在しない（削除済みを含む） |
+| 409 | 同名の会議室が存在する（`ROOM_NAME_ALREADY_EXISTS`） |
+
+### ROOM-05：PATCH `/api/rooms/:roomId/status`
+
+会議室の利用停止・再開を行う（ADMIN）。
+
+**リクエストボディ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| isActive | boolean | ○ | `false`: 利用停止 / `true`: 利用再開 |
+
+**処理ルール**
+
+- 同じ状態への変更は何もせず200を返す。
+- 利用停止は、`RESERVED` または `COMPLETED` の予約が存在する場合は409（`ROOM_HAS_ACTIVE_RESERVATIONS`）を返す。キャンセル済みの予約のみであれば停止できる。
+- 利用再開に予約の制約はない。
+- 会議室行を `FOR UPDATE` でロックしたトランザクション内で、予約の確認と更新を行う。
+
+### ROOM-06：DELETE `/api/rooms/:roomId`
+
+会議室を論理削除する（ADMIN）。
+
+- `RESERVED` または `COMPLETED` の予約が存在する場合は409（`ROOM_HAS_ACTIVE_RESERVATIONS`）を返す。
+- 削除は `deleted_at` の設定のみ。予約履歴・利用可能時間は保持する。
+- 削除後は、一覧・詳細・更新・停止・再削除が404になる。同名の会議室は再登録できる。
+- 会議室行を `FOR UPDATE` でロックしたトランザクション内で、予約の確認と更新を行う。
+- 成功時は200で `{ "message": "会議室を削除しました" }` を返す。
+
+**共通ルール（会議室API）**
+
+- POST / PATCH / DELETE は同一Originからのリクエストのみ受け付ける（違反は403）。
+- ROOM-02〜06はADMIN専用。未認証は401、USERは403を返す。
 
 ---
 
