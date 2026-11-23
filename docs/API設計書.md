@@ -383,6 +383,54 @@ GET /api/rooms/1/availability?from=2026-11-16T00:00:00%2B09:00&to=2026-11-23T00:
 - ADMINには管理画面用の追加情報を返すことができる。
 - キャンセル済み予約は予約枠として扱わない。
 
+### AVAIL-02：POST `/api/rooms/:roomId/availability/batch`
+
+指定した会議室へ複数の利用可能時間を1つのトランザクションで登録する（ADMIN）。
+
+```json
+{
+  "availabilities": [
+    {
+      "startAt": "2026-11-16T09:00:00+09:00",
+      "endAt": "2026-11-16T18:00:00+09:00"
+    },
+    {
+      "startAt": "2026-11-17T09:00:00+09:00",
+      "endAt": "2026-11-17T18:00:00+09:00"
+    }
+  ]
+}
+```
+
+- タイムゾーン付きのISO 8601日時を受け付ける。一度に1〜50件。
+- 同一リクエスト内、または既存データと時間帯が重複する場合は409を返す。
+- 途中の登録だけを残さず、全件を同じトランザクションで処理する。
+- 利用停止中の会議室には新規登録できない（409）。
+- 成功時は201で、登録した `{ "availabilities": [...] }` を返す。
+
+### AVAIL-03：PATCH `/api/availabilities/:availabilityId`
+
+指定した利用可能時間の開始・終了日時を変更する（ADMIN）。
+
+```json
+{
+  "startAt": "2026-11-16T09:30:00+09:00",
+  "endAt": "2026-11-16T17:30:00+09:00"
+}
+```
+
+### AVAIL-04：DELETE `/api/availabilities/:availabilityId`
+
+指定した利用可能時間を削除する（ADMIN）。成功時は200で `{ "message": "利用可能時間を削除しました" }` を返す。
+
+**変更・削除の共通ルール**
+
+- 対象の会議室をFOR UPDATEでロックしてから、利用可能時間をFOR UPDATEで取得する。
+- 元の時間帯に `RESERVED` または `COMPLETED` の予約が重なる場合は409（`AVAILABILITY_HAS_ACTIVE_RESERVATIONS`）。
+- `CANCELED` の予約は変更・削除を妨げない。
+- 変更後の時間帯が別の利用可能時間と重複する場合は409（`AVAILABILITY_OVERLAP`）。
+- POST / PATCH / DELETEは同一Originのリクエストのみ受け付ける。
+
 ---
 
 ## 3-5. 予約登録

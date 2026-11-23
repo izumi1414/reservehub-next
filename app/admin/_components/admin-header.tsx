@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon, type IconName } from "@/src/components/ui/icon";
 import { requestJson } from "@/src/lib/client/request-json";
 
 const menu: { label: string; icon: IconName; href?: string }[] = [
   { label: "ダッシュボード", icon: "chart" },
-  { label: "予約枠管理", icon: "calendar" },
+  { label: "予約枠管理", icon: "calendar", href: "/admin/availability" },
   { label: "予約一覧", icon: "calendar" },
   { label: "会議室管理", icon: "room", href: "/admin/rooms" },
   { label: "ユーザー管理", icon: "users" },
@@ -17,6 +17,7 @@ const menu: { label: string; icon: IconName; href?: string }[] = [
 
 export function AdminHeader() {
   const router = useRouter();
+  const pathname = usePathname();
   const [pending, setPending] = useState(false);
 
   async function logout() {
@@ -45,8 +46,12 @@ export function AdminHeader() {
             <Link
               key={item.label}
               href={item.href}
-              aria-current="page"
-              className="flex h-10 items-center gap-3 rounded-lg bg-blue-50 px-3 text-xs font-semibold text-blue-700"
+              aria-current={pathname.startsWith(item.href) ? "page" : undefined}
+              className={`flex h-10 items-center gap-3 rounded-lg px-3 text-xs font-semibold ${
+                pathname.startsWith(item.href)
+                  ? "bg-blue-50 text-blue-700"
+                  : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+              }`}
             >
               <Icon name={item.icon} className="h-[18px] w-[18px]" />
               {item.label}
@@ -86,7 +91,9 @@ export function AdminHeader() {
         <div className="hidden items-center gap-1.5 text-xs md:flex">
           <span className="text-slate-400">管理画面</span>
           <Icon name="chevron" className="h-3.5 w-3.5 text-slate-300" />
-          <span className="font-semibold text-slate-700">会議室管理</span>
+          <span className="font-semibold text-slate-700">
+            {pathname.startsWith("/admin/availability") ? "予約枠管理" : "会議室管理"}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600">
@@ -107,6 +114,20 @@ export function AdminHeader() {
           </button>
         </div>
       </header>
+      <nav aria-label="モバイル管理メニュー" className="sticky top-16 z-20 flex border-b border-slate-200 bg-white px-3 md:hidden">
+        <Link
+          href="/admin/rooms"
+          className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/rooms") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
+        >
+          会議室
+        </Link>
+        <Link
+          href="/admin/availability"
+          className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/availability") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
+        >
+          予約枠
+        </Link>
+      </nav>
     </>
   );
 }
