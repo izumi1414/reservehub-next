@@ -59,6 +59,10 @@ function inactiveRoom(): ApiError {
   return new ApiError(409, "ROOM_INACTIVE", "利用停止中の会議室には利用可能時間を登録できません。");
 }
 
+function invalidStopRange(): ApiError {
+  return new ApiError(400, "INVALID_STOP_RANGE", "停止時間は元の予約可能時間内で指定してください。");
+}
+
 function isExclusionConflict(error: unknown): boolean {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -231,5 +235,36 @@ export async function deleteAvailability(availabilityId: bigint): Promise<void> 
       endAt: current.endAt,
     });
     await tx.roomAvailability.delete({ where: { id: availabilityId } });
+  });
+}
+
+export async function stopAvailability(
+  availabilityId: bigint,
+  input: AvailabilityRangeInput,
+): Promise<AvailabilityView[]> {
+  return prisma.$transaction(async (tx) => {
+    const current = await lockAvailability(tx, availabilityId);
+    if (input.startAt < current.startAt || input.endAt > current.endAt) {
+      throw invalidStopRange();
+    }
+
+    await assertNoActiveReservations(tx, current.roomId, input);
+    await tx.roomAvailability.delete({ where: { id: availabilityId } });
+
+    const ranges = [
+      ...(input.startAt > current.startAt
+        ? [{ startAt: current.startAt, endAt: input.startAt }]
+        : []),
+      ...(input.endAt < current.endAt
+        ? [{ startAt: input.endAt, endAt: current.endAt }]
+        : []),
+    ];
+    if (ranges.length === 0) return [];
+
+    const result = await tx.roomAvailability.createManyAndReturn({
+      data: ranges.map((range) => ({ roomId: current.roomId, ...range })),
+      select: availabilitySelect,
+    });
+    return result.map(toAvailabilityView);
   });
 }
