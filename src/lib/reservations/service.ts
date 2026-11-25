@@ -121,6 +121,28 @@ export async function listMyReservations(userId: bigint, status?: ReservationSta
   }));
 }
 
+// 他ユーザーの予約は存在しないものとして null を返す。
+export async function findMyReservation(userId: bigint, reservationId: bigint) {
+  const reservation = await prisma.reservation.findFirst({
+    where: { id: reservationId, userId },
+    select: {
+      id: true,
+      startAt: true,
+      endAt: true,
+      status: true,
+      room: { select: { name: true } },
+    },
+  });
+  if (!reservation) return null;
+  return {
+    id: reservation.id.toString(),
+    roomName: reservation.room.name,
+    startAt: reservation.startAt,
+    endAt: reservation.endAt,
+    status: reservation.status,
+  };
+}
+
 export async function cancelReservation(userId: bigint, reservationId: bigint) {
   return prisma.$transaction(async (tx) => {
     // 所有者の照合と行ロックを同時に行い、同時キャンセルによる二重更新を防ぐ。
