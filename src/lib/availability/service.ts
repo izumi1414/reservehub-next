@@ -1,6 +1,7 @@
 import { Prisma, ReservationStatus } from "../../../app/generated/prisma/client";
 import { ApiError } from "../auth/http";
 import { prisma } from "../prisma";
+import { completeFinishedReservations } from "../reservations/completion";
 import { lockRoom, roomNotFound } from "../rooms/lock";
 import type { AvailabilityRangeInput, BatchAvailabilityInput } from "./validation";
 
@@ -63,7 +64,7 @@ function invalidStopRange(): ApiError {
   return new ApiError(400, "INVALID_STOP_RANGE", "停止時間は元の予約可能時間内で指定してください。");
 }
 
-function isExclusionConflict(error: unknown): boolean {
+export function isExclusionConflict(error: unknown): boolean {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     (error.code === "P2004" || error.code === "P2002" || error.code === "P2039")
@@ -148,6 +149,7 @@ export async function listAvailability(options: {
   });
   if (!room) throw roomNotFound();
 
+  await completeFinishedReservations({ roomId: options.roomId });
   const [availabilities, reservations] = await Promise.all([
     prisma.roomAvailability.findMany({
       where: {

@@ -4,7 +4,7 @@ import { ApiError } from "../auth/http";
 const MAX_BIGINT = BigInt("9223372036854775807");
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
-function instantSchema(message: string) {
+export function instantSchema(message: string) {
   return z
     .string(message)
     .refine((value) => ISO_WITH_OFFSET.test(value) && Number.isFinite(Date.parse(value)), message)
