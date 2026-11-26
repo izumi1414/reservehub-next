@@ -73,3 +73,15 @@ export async function revokeUserSessions(tx: Prisma.TransactionClient, userId: b
     data: { revokedAt: new Date() },
   });
 }
+
+// 現在のセッション（currentToken）以外を無効化する。パスワード変更時に使う。
+export async function revokeOtherUserSessions(
+  tx: Prisma.TransactionClient,
+  userId: bigint,
+  currentToken: string,
+): Promise<void> {
+  await tx.session.updateMany({
+    where: { userId, revokedAt: null, tokenHash: { not: hashToken(currentToken) } },
+    data: { revokedAt: new Date() },
+  });
+}
