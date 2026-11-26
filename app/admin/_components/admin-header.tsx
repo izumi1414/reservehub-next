@@ -92,7 +92,13 @@ export function AdminHeader() {
           <span className="text-slate-400">管理画面</span>
           <Icon name="chevron" className="h-3.5 w-3.5 text-slate-300" />
           <span className="font-semibold text-slate-700">
-            {pathname.startsWith("/admin/availability")
+            {pathname.startsWith("/account/password")
+              ? "パスワード変更"
+              : pathname.startsWith("/account/edit")
+                ? "アカウント編集"
+                : pathname.startsWith("/account")
+                  ? "アカウント情報"
+                : pathname.startsWith("/admin/availability")
               ? "予約枠管理"
               : pathname.startsWith("/admin/reservations")
                 ? "予約一覧"
@@ -102,9 +108,13 @@ export function AdminHeader() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+          <Link
+            href="/account"
+            aria-label="アカウント情報"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600 transition-colors hover:bg-blue-100"
+          >
             <Icon name="user" className="h-4 w-4" />
-          </span>
+          </Link>
           <div className="hidden text-right sm:block">
             <p className="text-xs font-semibold text-slate-700">管理者</p>
             <p className="text-[10px] text-slate-400">Administrator</p>
