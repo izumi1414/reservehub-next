@@ -1,11 +1,27 @@
 import { z } from "zod";
 
-const emailSchema = z
+export const nameSchema = z
+  .string()
+  .trim()
+  .min(1, "氏名を入力してください。")
+  .max(100, "氏名は100文字以内にしてください。");
+
+export const emailSchema = z
   .string()
   .trim()
   .max(255, "メールアドレスは255文字以内にしてください。")
   .email("有効なメールアドレスを入力してください。")
   .transform((email) => email.toLowerCase());
+
+export const newPasswordSchema = z
+  .string()
+  .refine((password) => Array.from(password).length >= 8, "パスワードは8文字以上にしてください。")
+  .regex(/[A-Z]/, "パスワードには英大文字を含めてください。")
+  .regex(/[a-z]/, "パスワードには英小文字を含めてください。")
+  .regex(/[0-9]/, "パスワードには数字を含めてください。")
+  .refine((password) => Buffer.byteLength(password, "utf8") <= 72, {
+    message: "bcryptで使用できるパスワードはUTF-8で72バイト以内です。",
+  });
 
 const passwordSchema = z
   .string()
@@ -16,17 +32,9 @@ const passwordSchema = z
 
 export const signupSchema = z
   .object({
-    name: z.string().trim().min(1, "氏名を入力してください。").max(100, "氏名は100文字以内にしてください。"),
+    name: nameSchema,
     email: emailSchema,
-    password: z
-      .string()
-      .refine((password) => Array.from(password).length >= 8, "パスワードは8文字以上にしてください。")
-      .regex(/[A-Z]/, "パスワードには英大文字を含めてください。")
-      .regex(/[a-z]/, "パスワードには英小文字を含めてください。")
-      .regex(/[0-9]/, "パスワードには数字を含めてください。")
-      .refine((password) => Buffer.byteLength(password, "utf8") <= 72, {
-        message: "bcryptで使用できるパスワードはUTF-8で72バイト以内です。",
-      }),
+    password: newPasswordSchema,
   })
   .strict();
 

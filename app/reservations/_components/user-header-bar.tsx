@@ -6,11 +6,14 @@ import { useState } from "react";
 import { Icon } from "@/src/components/ui/icon";
 import { requestJson } from "@/src/lib/client/request-json";
 
-function currentTitle(pathname: string) {
-  if (pathname.startsWith("/reservations/list")) return "予約一覧";
-  if (pathname.startsWith("/reservations/confirm")) return "予約内容の確認";
-  if (pathname.startsWith("/reservations/complete")) return "予約完了";
-  return "予約";
+function breadcrumb(pathname: string) {
+  if (pathname.startsWith("/account/password")) return ["アカウント情報", "パスワード変更"];
+  if (pathname.startsWith("/account/edit")) return ["アカウント情報", "変更"];
+  if (pathname.startsWith("/account")) return ["アカウント情報"];
+  if (pathname.startsWith("/reservations/list")) return ["予約画面", "予約一覧"];
+  if (pathname.startsWith("/reservations/confirm")) return ["予約画面", "予約内容の確認"];
+  if (pathname.startsWith("/reservations/complete")) return ["予約画面", "予約完了"];
+  return ["予約画面", "予約"];
 }
 
 export function UserHeaderBar({ name, email }: { name: string; email: string }) {
@@ -38,14 +41,24 @@ export function UserHeaderBar({ name, email }: { name: string; email: string }) 
         <span className="text-sm font-bold text-slate-900">ReserveHub</span>
       </Link>
       <div className="hidden items-center gap-1.5 text-xs md:flex">
-        <span className="text-slate-400">予約画面</span>
-        <Icon name="chevron" className="h-3.5 w-3.5 text-slate-300" />
-        <span className="font-semibold text-slate-700">{currentTitle(pathname)}</span>
+        {breadcrumb(pathname).map((segment, index, segments) => {
+          const isLast = index === segments.length - 1;
+          return (
+            <span key={segment} className="flex items-center gap-1.5">
+              {index > 0 && <Icon name="chevron" className="h-3.5 w-3.5 text-slate-300" />}
+              <span className={isLast ? "font-semibold text-slate-700" : "text-slate-400"}>{segment}</span>
+            </span>
+          );
+        })}
       </div>
       <div className="flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+        <Link
+          href="/account"
+          aria-label="アカウント情報"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-blue-600 transition-colors hover:bg-blue-100"
+        >
           <Icon name="user" className="h-4 w-4" />
-        </span>
+        </Link>
         <div className="hidden text-right sm:block">
           <p className="text-xs font-semibold text-slate-700">{name}</p>
           <p className="text-[10px] text-slate-400">{email}</p>

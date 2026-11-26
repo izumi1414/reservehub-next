@@ -72,6 +72,10 @@ npm run dev
 | POST | `/api/auth/login` | ログインし、HttpOnlyセッションCookieを発行 |
 | GET | `/api/auth/me` | ログイン中のユーザーを取得 |
 | POST | `/api/auth/logout` | セッションを無効化してログアウト |
+| GET | `/api/users/me` | ログイン中のユーザーのアカウント情報を取得 |
+| PATCH | `/api/users/me` | 氏名・メールアドレスを変更（メールアドレス変更時は現在のパスワードが必要） |
+| PATCH | `/api/users/me/password` | パスワードを変更し、他端末のセッションを無効化 |
+| DELETE | `/api/users/me` | アカウントを削除（今後の予約がある場合は不可） |
 
 状態を変更する認証APIは、`APP_URL` とOrigin/Refererを照合します。フロントエンドからのリクエストにはブラウザーのCookieを送信する設定が必要です。APIの詳細は[API設計書](./docs/API設計書.md)を参照してください。
 
