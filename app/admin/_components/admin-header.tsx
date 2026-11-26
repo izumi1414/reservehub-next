@@ -9,7 +9,7 @@ import { requestJson } from "@/src/lib/client/request-json";
 const menu: { label: string; icon: IconName; href?: string }[] = [
   { label: "ダッシュボード", icon: "chart" },
   { label: "予約枠管理", icon: "calendar", href: "/admin/availability" },
-  { label: "予約一覧", icon: "calendar" },
+  { label: "予約一覧", icon: "calendar", href: "/admin/reservations" },
   { label: "会議室管理", icon: "room", href: "/admin/rooms" },
   { label: "ユーザー管理", icon: "users" },
   { label: "設定", icon: "settings" },
@@ -92,7 +92,11 @@ export function AdminHeader() {
           <span className="text-slate-400">管理画面</span>
           <Icon name="chevron" className="h-3.5 w-3.5 text-slate-300" />
           <span className="font-semibold text-slate-700">
-            {pathname.startsWith("/admin/availability") ? "予約枠管理" : "会議室管理"}
+            {pathname.startsWith("/admin/availability")
+              ? "予約枠管理"
+              : pathname.startsWith("/admin/reservations")
+                ? "予約一覧"
+                : "会議室管理"}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -126,6 +130,12 @@ export function AdminHeader() {
           className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/availability") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
         >
           予約枠
+        </Link>
+        <Link
+          href="/admin/reservations"
+          className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/reservations") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
+        >
+          予約一覧
         </Link>
       </nav>
     </>
