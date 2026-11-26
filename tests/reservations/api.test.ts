@@ -235,3 +235,46 @@ test("admin reservation list returns paginated results", async () => {
   assert.equal(body.pagination.limit, 1);
   assert.equal(body.pagination.total, 1);
 });
+
+test("admin reservation list reports finished reservations as COMPLETED without writing", async () => {
+  const room = await createRoom("admin-completed");
+  const user = await prisma.user.create({
+    data: {
+      name: "Finished Reservation User",
+      email: `finished-${randomUUID()}@example.test`,
+      passwordHash: "unused",
+    },
+  });
+  createdUserIds.push(user.id);
+  const reservation = await prisma.reservation.create({
+    data: {
+      userId: user.id,
+      roomId: room.id,
+      startAt: new Date("2020-01-10T09:00:00+09:00"),
+      endAt: new Date("2020-01-10T10:00:00+09:00"),
+      status: "RESERVED",
+    },
+  });
+  const id = reservation.id.toString();
+  const nameParam = "name=Finished%20Reservation%20User";
+
+  const completed = await adminListRoute.GET(
+    request("GET", `/api/admin/reservations?status=COMPLETED&${nameParam}`, { cookie: adminCookie }),
+  );
+  assert.equal(completed.status, 200);
+  const completedBody = (await completed.json()) as { reservations: { id: string; status: string }[] };
+  assert.deepEqual(
+    completedBody.reservations.map((item) => [item.id, item.status]),
+    [[id, "COMPLETED"]],
+  );
+
+  const reserved = await adminListRoute.GET(
+    request("GET", `/api/admin/reservations?status=RESERVED&${nameParam}`, { cookie: adminCookie }),
+  );
+  const reservedBody = (await reserved.json()) as { reservations: { id: string }[] };
+  assert.equal(reservedBody.reservations.length, 0);
+
+  const stored = await prisma.reservation.findUniqueOrThrow({ where: { id: reservation.id }, select: { status: true } });
+  assert.equal(stored.status, "RESERVED");
+});
+

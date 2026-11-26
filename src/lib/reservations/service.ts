@@ -168,10 +168,21 @@ export async function cancelReservation(userId: bigint, reservationId: bigint) {
   });
 }
 
+// 一覧は全件を書き換えず、終了済みのRESERVEDを参照時にCOMPLETEDとして扱う。
 export async function listAdminReservations(query: AdminReservationQuery) {
-  await completeFinishedReservations();
+  const now = new Date();
   const where: Prisma.ReservationWhereInput = {};
-  if (query.status) where.status = query.status;
+  if (query.status === ReservationStatus.RESERVED) {
+    where.status = ReservationStatus.RESERVED;
+    where.endAt = { gte: now };
+  } else if (query.status === ReservationStatus.COMPLETED) {
+    where.OR = [
+      { status: ReservationStatus.COMPLETED },
+      { status: ReservationStatus.RESERVED, endAt: { lt: now } },
+    ];
+  } else if (query.status) {
+    where.status = query.status;
+  }
   if (query.from || query.to) {
     where.startAt = {
       ...(query.from ? { gte: query.from } : {}),
@@ -209,7 +220,10 @@ export async function listAdminReservations(query: AdminReservationQuery) {
       room: { id: reservation.room.id.toString(), name: reservation.room.name },
       startAt: reservation.startAt,
       endAt: reservation.endAt,
-      status: reservation.status,
+      status:
+        reservation.status === ReservationStatus.RESERVED && reservation.endAt < now
+          ? ReservationStatus.COMPLETED
+          : reservation.status,
     })),
     pagination: { page: query.page, limit: query.limit, total },
   };

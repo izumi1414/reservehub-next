@@ -1,7 +1,7 @@
 export type RequestResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
 export async function requestJson<T = unknown>(
-  method: "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   url: string,
   body?: unknown,
 ): Promise<RequestResult<T>> {
