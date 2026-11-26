@@ -16,7 +16,7 @@ export async function requireUserPage() {
 export async function requireAdminPage() {
   const user = await requireUserPage();
   if (user.role !== UserRole.ADMIN) {
-    redirect("/");
+    redirect("/reservations");
   }
   return user;
 }

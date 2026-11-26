@@ -34,7 +34,7 @@ export function AdminHeader() {
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-56 flex-col border-r border-slate-200 bg-white md:flex">
-        <Link href="/admin/rooms" className="flex h-16 items-center gap-2 border-b border-slate-200 px-5">
+        <Link href="/admin/availability" className="flex h-16 items-center gap-2 border-b border-slate-200 px-5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
             <Icon name="calendar" className="h-[18px] w-[18px]" />
           </span>
@@ -82,7 +82,7 @@ export function AdminHeader() {
       </aside>
 
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 md:ml-56 md:px-6">
-        <Link href="/admin/rooms" className="flex items-center gap-2 md:hidden">
+        <Link href="/admin/availability" className="flex items-center gap-2 md:hidden">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
             <Icon name="calendar" className="h-[18px] w-[18px]" />
           </span>
@@ -132,16 +132,16 @@ export function AdminHeader() {
       </header>
       <nav aria-label="モバイル管理メニュー" className="sticky top-16 z-20 flex border-b border-slate-200 bg-white px-3 md:hidden">
         <Link
-          href="/admin/rooms"
-          className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/rooms") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
-        >
-          会議室
-        </Link>
-        <Link
           href="/admin/availability"
           className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/availability") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
         >
           予約枠
+        </Link>
+        <Link
+          href="/admin/rooms"
+          className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/rooms") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
+        >
+          会議室
         </Link>
         <Link
           href="/admin/reservations"
