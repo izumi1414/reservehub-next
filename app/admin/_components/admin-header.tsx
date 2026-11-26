@@ -11,7 +11,7 @@ const menu: { label: string; icon: IconName; href?: string }[] = [
   { label: "予約枠管理", icon: "calendar", href: "/admin/availability" },
   { label: "予約一覧", icon: "calendar", href: "/admin/reservations" },
   { label: "会議室管理", icon: "room", href: "/admin/rooms" },
-  { label: "ユーザー管理", icon: "users" },
+  { label: "ユーザー管理", icon: "users", href: "/admin/users" },
   { label: "設定", icon: "settings" },
 ];
 
@@ -96,6 +96,8 @@ export function AdminHeader() {
               ? "予約枠管理"
               : pathname.startsWith("/admin/reservations")
                 ? "予約一覧"
+              : pathname.startsWith("/admin/users")
+              ? "ユーザー管理"
                 : "会議室管理"}
           </span>
         </div>
@@ -136,6 +138,12 @@ export function AdminHeader() {
           className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/reservations") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
         >
           予約一覧
+        </Link>
+        <Link
+          href="/admin/users"
+          className={`flex h-11 items-center px-3 text-xs font-semibold ${pathname.startsWith("/admin/users") ? "border-b-2 border-blue-600 text-blue-700" : "text-slate-500"}`}
+        >
+          ユーザー
         </Link>
       </nav>
     </>
