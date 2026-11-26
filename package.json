@@ -12,6 +12,7 @@
     "test:rooms": "tsx --test tests/rooms/*.test.ts",
     "test:availability": "tsx --test tests/availability/*.test.ts",
     "test:reservations": "tsx --test tests/reservations/*.test.ts",
+    "test:users": "tsx --test tests/users/*.test.ts",
     "db:seed": "prisma db seed --config prisma7.config.ts"
   },
   "dependencies": {

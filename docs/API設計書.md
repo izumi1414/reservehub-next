@@ -635,6 +635,88 @@ GET /api/rooms/1/availability?from=2026-11-16T00:00:00%2B09:00&to=2026-11-23T00:
 
 ---
 
+## 3-9. 管理者向けユーザー管理
+
+### ADMIN-USER-01：GET `/api/admin/users`
+
+**概要**
+
+管理者が論理削除されていないユーザー一覧を取得する。
+
+**クエリパラメータ**
+
+| パラメータ | 型 | 必須 | 説明 |
+|---|---|---|---|
+| role | string | - | `USER` または `ADMIN` で絞り込む |
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "users": [
+    {
+      "id": "1",
+      "name": "山田太郎",
+      "email": "yamada@example.com",
+      "role": "ADMIN",
+      "createdAt": "2026-04-01T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+**処理ルール**
+
+- ADMIN権限を確認する。
+- 論理削除済みユーザーは含めない。
+- 氏名・メールアドレスでの検索とページネーションは行わない。
+
+### ADMIN-USER-02：PATCH `/api/admin/users/:userId/role`
+
+**概要**
+
+管理者が指定ユーザーの権限（`USER` / `ADMIN`）を変更する。
+
+**リクエスト例**
+
+```json
+{
+  "role": "ADMIN"
+}
+```
+
+**レスポンス例：200 OK**
+
+```json
+{
+  "user": {
+    "id": "2",
+    "name": "佐藤花子",
+    "email": "sato@example.com",
+    "role": "ADMIN",
+    "createdAt": "2026-04-02T00:00:00.000Z"
+  }
+}
+```
+
+**エラーレスポンス**
+
+| ステータス | code | 条件 |
+|---|---|---|
+| 400 | VALIDATION_ERROR | roleが `USER` / `ADMIN` 以外 |
+| 404 | NOT_FOUND | ユーザーが存在しない、または論理削除済み |
+| 409 | SELF_DEMOTION_FORBIDDEN | 自分自身を一般ユーザーに変更しようとした |
+| 409 | LAST_ADMIN | 最後の管理者を一般ユーザーに変更しようとした |
+
+**処理ルール**
+
+- ADMIN権限を確認し、同一オリジンからのリクエストのみ受け付ける。
+- 現在の権限と同じ値を指定した場合は変更せず、200を返す。
+- 管理者の集合を行ロックしてから判定し、同時降格で管理者が0人になることを防ぐ。
+- 権限変更はセッションに即時反映される（次のリクエストから新しい権限で判定される）。
+
+---
+
 ## 4. 共通レスポンス・エラー設計
 
 ### 4-1. 成功レスポンス
@@ -698,4 +780,4 @@ GET /api/rooms/1/availability?from=2026-11-16T00:00:00%2B09:00&to=2026-11-23T00:
 | PATCH /api/rooms/:id/status | 会議室利用停止・再開 |
 | DELETE /api/rooms/:id | 会議室論理削除 |
 | DELETE /api/users/me | ユーザー論理削除 |
-| PATCH /api/admin/users/:id/role | ユーザー権限変更 |
+| PATCH /api/admin/users/:userId/role | ユーザー権限変更 |
