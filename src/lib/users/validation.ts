@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../auth/http";
+import { emailSchema, nameSchema, newPasswordSchema } from "../auth/validation";
 
 const MAX_BIGINT = BigInt("9223372036854775807");
 
@@ -12,6 +13,26 @@ export const updateUserRoleSchema = z
   .strict();
 
 export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>;
+
+export const updateProfileSchema = z
+  .object({
+    name: nameSchema,
+    email: emailSchema,
+    // メールアドレスを変更する場合のみ必須。サービス層で判定する。
+    currentPassword: z.string().optional(),
+  })
+  .strict();
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "現在のパスワードを入力してください。"),
+    newPassword: newPasswordSchema,
+  })
+  .strict();
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 export function parseUserRoleFilter(params: URLSearchParams): UpdateUserRoleInput["role"] | undefined {
   const raw = params.get("role");
