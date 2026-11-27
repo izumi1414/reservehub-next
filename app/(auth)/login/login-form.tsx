@@ -21,7 +21,7 @@ export function LoginForm() {
     setError(null);
     const result = await postJson("/api/auth/login", { email, password });
     if (result.ok) {
-      router.push("/reservations");
+      router.push("/");
       router.refresh();
       return;
     }

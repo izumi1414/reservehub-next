@@ -28,7 +28,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
         </span>
         <h1 className="mt-4 text-lg font-bold text-slate-800">予約可能な会議室がありません</h1>
         <p className="mt-1 text-xs text-slate-400">管理者が会議室を登録し、利用を開始するまでお待ちください。</p>
-        <Link href="/" className="mt-5 text-xs font-semibold text-blue-600 hover:underline">トップへ戻る</Link>
+        <Link href="/reservations/list" className="mt-5 text-xs font-semibold text-blue-600 hover:underline">予約一覧を見る</Link>
       </div>
     );
   }
