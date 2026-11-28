@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ErrorMessage } from "@/src/components/ui/error-message";
 import { requestJson } from "@/src/lib/client/request-json";
 import {
+  addDays,
   formatDateKey,
   toJstDate,
   toJstInstant,
@@ -78,7 +79,8 @@ export function AvailabilityEditor({ mode, roomId, weekStart, availability, onCl
         })
       : await requestJson("PATCH", `/api/availabilities/${availability?.id}`, {
           startAt: toJstInstant(date, start),
-          endAt: toJstInstant(date, end),
+          // 終了が24:00の枠は「00:00」と表示されるため、翌日として扱う。
+          endAt: toJstInstant(end === "00:00" && start !== "00:00" ? addDays(date, 1) : date, end),
         });
 
     if (result.ok) {
