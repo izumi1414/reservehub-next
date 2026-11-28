@@ -82,13 +82,12 @@ export async function changeOwnPassword(
   input: ChangePasswordInput,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const current = await tx.user.findFirst({
+    // ログイン（FOR SHARE）と直列化し、同時に作成されたセッションを失効の対象に含める。
+    await lockActiveUserForUpdate(tx, userId);
+    const current = await tx.user.findFirstOrThrow({
       where: { id: userId, deletedAt: null },
       select: { passwordHash: true },
     });
-    if (!current) {
-      throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
-    }
     if (!(await verifyPassword(input.currentPassword, current.passwordHash))) {
       throw new ApiError(403, "INVALID_CURRENT_PASSWORD", "現在のパスワードが正しくありません。");
     }

@@ -197,3 +197,25 @@ test("account deletion is serialized with concurrent reservation inserts", async
     assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).deletedAt, null);
   }
 });
+
+// 同じ現在のパスワードによる変更が同時に来ても、先に確定した1件だけが成功すること（ユーザー行ロックによる直列化）。
+test("concurrent password changes with the same current password succeed only once", async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { user, cookies } = await createUserWithSessions(1);
+    const change = (newPassword: string) =>
+      passwordRoute.PATCH(
+        req("PATCH", "/api/users/me/password", {
+          cookie: cookies[0],
+          body: { currentPassword: OLD_PASSWORD, newPassword },
+        }),
+      );
+
+    const responses = await Promise.all([change("FirstPassw0rd"), change("SecondPassw0rd")]);
+
+    assert.deepEqual(responses.map((response) => response.status).sort(), [200, 403]);
+    const stored = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    const winner = responses[0].status === 200 ? "FirstPassw0rd" : "SecondPassw0rd";
+    const { verifyPassword } = await import("../../src/lib/auth/password");
+    assert.equal(await verifyPassword(winner, stored.passwordHash), true);
+  }
+});
