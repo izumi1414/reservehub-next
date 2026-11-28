@@ -168,3 +168,32 @@ test("account deletion is blocked by future reservations and clears the session 
   assert.ok(stored.deletedAt instanceof Date);
   assert.equal((await me.GET(req("GET", "/api/users/me", { cookie: cookies[0] }))).status, 401);
 });
+
+// 予約登録（ユーザー行を FOR SHARE）が先に進行中なら、アカウント削除はその予約を確認して拒否されること。
+test("account deletion is serialized with concurrent reservation inserts", async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const room = await prisma.room.create({ data: { name: `room-${randomUUID()}`, capacity: 4 } });
+    createdRoomIds.push(room.id);
+    const { user, cookies } = await createUserWithSessions(1);
+    const startAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+    let markLocked!: () => void;
+    const locked = new Promise<void>((resolve) => (markLocked = resolve));
+    const insertReservation = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR SHARE`;
+      markLocked();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return tx.reservation.create({
+        data: { userId: user.id, roomId: room.id, startAt, endAt: new Date(startAt.getTime() + 60 * 60 * 1000) },
+      });
+    });
+    await locked;
+
+    const deletion = me.DELETE(req("DELETE", "/api/users/me", { cookie: cookies[0] }));
+    const [, response] = await Promise.all([insertReservation, deletion]);
+
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, "HAS_FUTURE_RESERVATIONS");
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).deletedAt, null);
+  }
+});

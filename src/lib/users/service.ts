@@ -3,6 +3,7 @@ import { ApiError } from "../auth/http";
 import { hashPassword, verifyPassword } from "../auth/password";
 import { revokeOtherUserSessions, revokeUserSessions } from "../auth/session";
 import { prisma } from "../prisma";
+import { lockActiveUserForUpdate } from "./lock";
 import type { ChangePasswordInput, UpdateProfileInput } from "./validation";
 
 const userSelect = {
@@ -110,13 +111,8 @@ export async function deleteOwnAccount(userId: bigint): Promise<void> {
       FOR UPDATE
     `;
 
-    const target = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      select: { role: true },
-    });
-    if (!target) {
-      throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
-    }
+    // 本人の行もロックし、同時に予約登録（FOR SHARE）が通って削除済みユーザーに予約が残るのを防ぐ。
+    const target = await lockActiveUserForUpdate(tx, userId);
     if (target.role === UserRole.ADMIN && admins.length <= 1) {
       throw new ApiError(409, "LAST_ADMIN", "最後の管理者は削除できません。");
     }
