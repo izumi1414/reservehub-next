@@ -107,20 +107,27 @@ test("name-only update does not require the password; email change does", async 
   assert.equal(unchanged.email, user.email);
 });
 
-test("email change rejects an address used by another account, including soft-deleted ones", async () => {
-  const { cookies } = await createUserWithSessions(1);
-  const other = await createUserWithSessions(0);
-  const deletedEmail = `deleted-${randomUUID()}@example.test`;
-  await prisma.user.update({ where: { id: other.user.id }, data: { email: deletedEmail, deletedAt: new Date() } });
+test("email change rejects an active user's address but allows one held by a soft-deleted account", async () => {
+  const { user, cookies } = await createUserWithSessions(1);
+  const patch = (email: string) =>
+    me.PATCH(
+      req("PATCH", "/api/users/me", {
+        cookie: cookies[0],
+        body: { name: "Tester", email, currentPassword: OLD_PASSWORD },
+      }),
+    );
 
-  const response = await me.PATCH(
-    req("PATCH", "/api/users/me", {
-      cookie: cookies[0],
-      body: { name: "Tester", email: deletedEmail, currentPassword: OLD_PASSWORD },
-    }),
-  );
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error.code, "EMAIL_ALREADY_EXISTS");
+  const active = await createUserWithSessions(0);
+  const conflict = await patch(active.user.email);
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).error.code, "EMAIL_ALREADY_EXISTS");
+
+  const deleted = await createUserWithSessions(0);
+  const deletedEmail = `deleted-${randomUUID()}@example.test`;
+  await prisma.user.update({ where: { id: deleted.user.id }, data: { email: deletedEmail, deletedAt: new Date() } });
+  const reused = await patch(deletedEmail);
+  assert.equal(reused.status, 200);
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).email, deletedEmail);
 });
 
 test("password change checks the current password and revokes other sessions only", async () => {
