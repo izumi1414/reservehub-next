@@ -4,6 +4,7 @@ import { isExclusionConflict } from "../availability/service";
 import { addDays, toJstDate } from "../availability/time";
 import { prisma } from "../prisma";
 import { lockRoomForShare } from "../rooms/lock";
+import { lockActiveUserForShare } from "../users/lock";
 import { completeFinishedReservations } from "./completion";
 import type { AdminReservationQuery, CreateReservationInput } from "./validation";
 
@@ -69,6 +70,8 @@ export async function createReservation(
   const roomId = BigInt(input.roomId);
   try {
     return await prisma.$transaction(async (tx) => {
+      // ロック順序は users → rooms（トランザクション設計 2-4）。
+      await lockActiveUserForShare(tx, userId);
       const room = await lockRoomForShare(tx, roomId);
       if (!room.isActive) throw inactiveRoom();
 

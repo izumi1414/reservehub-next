@@ -107,20 +107,27 @@ test("name-only update does not require the password; email change does", async 
   assert.equal(unchanged.email, user.email);
 });
 
-test("email change rejects an address used by another account, including soft-deleted ones", async () => {
-  const { cookies } = await createUserWithSessions(1);
-  const other = await createUserWithSessions(0);
-  const deletedEmail = `deleted-${randomUUID()}@example.test`;
-  await prisma.user.update({ where: { id: other.user.id }, data: { email: deletedEmail, deletedAt: new Date() } });
+test("email change rejects an active user's address but allows one held by a soft-deleted account", async () => {
+  const { user, cookies } = await createUserWithSessions(1);
+  const patch = (email: string) =>
+    me.PATCH(
+      req("PATCH", "/api/users/me", {
+        cookie: cookies[0],
+        body: { name: "Tester", email, currentPassword: OLD_PASSWORD },
+      }),
+    );
 
-  const response = await me.PATCH(
-    req("PATCH", "/api/users/me", {
-      cookie: cookies[0],
-      body: { name: "Tester", email: deletedEmail, currentPassword: OLD_PASSWORD },
-    }),
-  );
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).error.code, "EMAIL_ALREADY_EXISTS");
+  const active = await createUserWithSessions(0);
+  const conflict = await patch(active.user.email);
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).error.code, "EMAIL_ALREADY_EXISTS");
+
+  const deleted = await createUserWithSessions(0);
+  const deletedEmail = `deleted-${randomUUID()}@example.test`;
+  await prisma.user.update({ where: { id: deleted.user.id }, data: { email: deletedEmail, deletedAt: new Date() } });
+  const reused = await patch(deletedEmail);
+  assert.equal(reused.status, 200);
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).email, deletedEmail);
 });
 
 test("password change checks the current password and revokes other sessions only", async () => {
@@ -167,4 +174,55 @@ test("account deletion is blocked by future reservations and clears the session 
   const stored = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
   assert.ok(stored.deletedAt instanceof Date);
   assert.equal((await me.GET(req("GET", "/api/users/me", { cookie: cookies[0] }))).status, 401);
+});
+
+// 予約登録（ユーザー行を FOR SHARE）が先に進行中なら、アカウント削除はその予約を確認して拒否されること。
+test("account deletion is serialized with concurrent reservation inserts", async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const room = await prisma.room.create({ data: { name: `room-${randomUUID()}`, capacity: 4 } });
+    createdRoomIds.push(room.id);
+    const { user, cookies } = await createUserWithSessions(1);
+    const startAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+    let markLocked!: () => void;
+    const locked = new Promise<void>((resolve) => (markLocked = resolve));
+    const insertReservation = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id} FOR SHARE`;
+      markLocked();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return tx.reservation.create({
+        data: { userId: user.id, roomId: room.id, startAt, endAt: new Date(startAt.getTime() + 60 * 60 * 1000) },
+      });
+    });
+    await locked;
+
+    const deletion = me.DELETE(req("DELETE", "/api/users/me", { cookie: cookies[0] }));
+    const [, response] = await Promise.all([insertReservation, deletion]);
+
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, "HAS_FUTURE_RESERVATIONS");
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).deletedAt, null);
+  }
+});
+
+// 同じ現在のパスワードによる変更が同時に来ても、先に確定した1件だけが成功すること（ユーザー行ロックによる直列化）。
+test("concurrent password changes with the same current password succeed only once", async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { user, cookies } = await createUserWithSessions(1);
+    const change = (newPassword: string) =>
+      passwordRoute.PATCH(
+        req("PATCH", "/api/users/me/password", {
+          cookie: cookies[0],
+          body: { currentPassword: OLD_PASSWORD, newPassword },
+        }),
+      );
+
+    const responses = await Promise.all([change("FirstPassw0rd"), change("SecondPassw0rd")]);
+
+    assert.deepEqual(responses.map((response) => response.status).sort(), [200, 403]);
+    const stored = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    const winner = responses[0].status === 200 ? "FirstPassw0rd" : "SecondPassw0rd";
+    const { verifyPassword } = await import("../../src/lib/auth/password");
+    assert.equal(await verifyPassword(winner, stored.passwordHash), true);
+  }
 });

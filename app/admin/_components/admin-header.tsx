@@ -6,13 +6,11 @@ import { useState } from "react";
 import { Icon, type IconName } from "@/src/components/ui/icon";
 import { requestJson } from "@/src/lib/client/request-json";
 
-const menu: { label: string; icon: IconName; href?: string }[] = [
-  { label: "ダッシュボード", icon: "chart" },
+const menu: { label: string; icon: IconName; href: string }[] = [
   { label: "予約枠管理", icon: "calendar", href: "/admin/availability" },
   { label: "予約一覧", icon: "calendar", href: "/admin/reservations" },
   { label: "会議室管理", icon: "room", href: "/admin/rooms" },
-  { label: "ユーザー管理", icon: "users", href: "/admin/users" },
-  { label: "設定", icon: "settings" },
+  { label: "ユーザー管理", icon: "users", href: "/admin/users" }
 ];
 
 export function AdminHeader() {
@@ -42,7 +40,7 @@ export function AdminHeader() {
         </Link>
 
         <nav aria-label="管理者メニュー" className="flex-1 space-y-1 px-3 py-4">
-          {menu.map((item) => item.href ? (
+          {menu.map((item) => (
             <Link
               key={item.label}
               href={item.href}
@@ -56,15 +54,6 @@ export function AdminHeader() {
               <Icon name={item.icon} className="h-[18px] w-[18px]" />
               {item.label}
             </Link>
-          ) : (
-            <span
-              key={item.label}
-              aria-disabled="true"
-              className="flex h-10 items-center gap-3 rounded-lg px-3 text-xs font-medium text-slate-500"
-            >
-              <Icon name={item.icon} className="h-[18px] w-[18px]" />
-              {item.label}
-            </span>
           ))}
         </nav>
 

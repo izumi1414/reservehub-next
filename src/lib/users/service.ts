@@ -3,6 +3,7 @@ import { ApiError } from "../auth/http";
 import { hashPassword, verifyPassword } from "../auth/password";
 import { revokeOtherUserSessions, revokeUserSessions } from "../auth/session";
 import { prisma } from "../prisma";
+import { lockActiveUserForUpdate } from "./lock";
 import type { ChangePasswordInput, UpdateProfileInput } from "./validation";
 
 const userSelect = {
@@ -19,6 +20,10 @@ export type UserView = Omit<UserRecord, "id" | "createdAt"> & { id: string; crea
 
 function toUserView(user: UserRecord): UserView {
   return { ...user, id: user.id.toString(), createdAt: user.createdAt.toISOString() };
+}
+
+function emailAlreadyExists(): ApiError {
+  return new ApiError(409, "EMAIL_ALREADY_EXISTS", "このメールアドレスは既に登録されています。");
 }
 
 export async function listUsers(options: { role?: UserRole }): Promise<UserView[]> {
@@ -42,37 +47,43 @@ export async function getOwnProfile(userId: bigint): Promise<UserView> {
 }
 
 export async function updateOwnProfile(userId: bigint, input: UpdateProfileInput): Promise<UserView> {
-  return prisma.$transaction(async (tx) => {
-    const current = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      select: { email: true, passwordHash: true },
-    });
-    if (!current) {
-      throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
-    }
-
-    if (input.email !== current.email) {
-      // メールアドレス変更は本人確認のため現在のパスワードを必須にする。
-      if (!input.currentPassword || !(await verifyPassword(input.currentPassword, current.passwordHash))) {
-        throw new ApiError(403, "INVALID_CURRENT_PASSWORD", "現在のパスワードが正しくありません。");
-      }
-      // 論理削除済みユーザーもメールアドレスを保持しているため、ユニーク制約と同じ範囲で確認する。
-      const duplicated = await tx.user.findFirst({
-        where: { email: input.email, id: { not: userId } },
-        select: { id: true },
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const current = await tx.user.findFirst({
+        where: { id: userId, deletedAt: null },
+        select: { email: true, passwordHash: true },
       });
-      if (duplicated) {
-        throw new ApiError(409, "EMAIL_ALREADY_EXISTS", "このメールアドレスは既に登録されています。");
+      if (!current) {
+        throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
       }
-    }
 
-    const user = await tx.user.update({
-      where: { id: userId },
-      data: { name: input.name, email: input.email },
-      select: userSelect,
+      if (input.email !== current.email) {
+        // メールアドレス変更は本人確認のため現在のパスワードを必須にする。
+        if (!input.currentPassword || !(await verifyPassword(input.currentPassword, current.passwordHash))) {
+          throw new ApiError(403, "INVALID_CURRENT_PASSWORD", "現在のパスワードが正しくありません。");
+        }
+        // 論理削除済みユーザーのアドレスは再利用できる（ユニーク制約も削除されていないユーザーのみが対象）。
+        const duplicated = await tx.user.findFirst({
+          where: { email: input.email, id: { not: userId }, deletedAt: null },
+          select: { id: true },
+        });
+        if (duplicated) throw emailAlreadyExists();
+      }
+
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { name: input.name, email: input.email },
+        select: userSelect,
+      });
+      return toUserView(user);
     });
-    return toUserView(user);
-  });
+  } catch (error) {
+    // 同時変更・登録で上の確認をすり抜けた場合は、DBの部分ユニークindexが拒否する。
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw emailAlreadyExists();
+    }
+    throw error;
+  }
 }
 
 export async function changeOwnPassword(
@@ -81,13 +92,12 @@ export async function changeOwnPassword(
   input: ChangePasswordInput,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const current = await tx.user.findFirst({
+    // ログイン（FOR SHARE）と直列化し、同時に作成されたセッションを失効の対象に含める。
+    await lockActiveUserForUpdate(tx, userId);
+    const current = await tx.user.findFirstOrThrow({
       where: { id: userId, deletedAt: null },
       select: { passwordHash: true },
     });
-    if (!current) {
-      throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
-    }
     if (!(await verifyPassword(input.currentPassword, current.passwordHash))) {
       throw new ApiError(403, "INVALID_CURRENT_PASSWORD", "現在のパスワードが正しくありません。");
     }
@@ -110,13 +120,8 @@ export async function deleteOwnAccount(userId: bigint): Promise<void> {
       FOR UPDATE
     `;
 
-    const target = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null },
-      select: { role: true },
-    });
-    if (!target) {
-      throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
-    }
+    // 本人の行もロックし、同時に予約登録（FOR SHARE）が通って削除済みユーザーに予約が残るのを防ぐ。
+    const target = await lockActiveUserForUpdate(tx, userId);
     if (target.role === UserRole.ADMIN && admins.length <= 1) {
       throw new ApiError(409, "LAST_ADMIN", "最後の管理者は削除できません。");
     }

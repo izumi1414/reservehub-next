@@ -68,6 +68,9 @@ export function AvailabilityManager({
   const [dragging, setDragging] = useState(false);
   const [stopPending, setStopPending] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AvailabilityEditorItem | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const days = weekDays(weekStart);
   const selectedRoom = rooms.find((room) => room.id === roomId);
 
@@ -172,6 +175,32 @@ export function AvailabilityManager({
     router.refresh();
   }
 
+  // 予約中・利用完了の予約が重なる枠は変更・削除できない（サーバー側でも拒否される）。
+  function hasReservation(availability: AvailabilityEditorItem) {
+    const start = Date.parse(availability.startAt);
+    const end = Date.parse(availability.endAt);
+    return reservations.some((item) => Date.parse(item.startAt) < end && Date.parse(item.endAt) > start);
+  }
+
+  function closeDeleteDialog() {
+    setDeleteTarget(null);
+    setDeleteError(null);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeletePending(true);
+    setDeleteError(null);
+    const result = await requestJson("DELETE", `/api/availabilities/${deleteTarget.id}`);
+    setDeletePending(false);
+    if (!result.ok) {
+      setDeleteError(result.message);
+      return;
+    }
+    closeDeleteDialog();
+    router.refresh();
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
@@ -254,6 +283,36 @@ export function AvailabilityManager({
         </div>
       </section>
 
+      <section className="admin-card overflow-hidden">
+        <div className="admin-card-heading">
+          <h2 className="text-sm font-bold text-slate-800">この週の予約枠</h2>
+          <p className="mt-1 text-xs text-slate-400">予約が入っている枠は変更・削除できません。</p>
+        </div>
+        {availabilities.length === 0 ? (
+          <p className="px-5 py-8 text-center text-xs text-slate-400">この週に登録された予約枠はありません。</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {availabilities.map((availability) => {
+              const locked = hasReservation(availability);
+              const lockedTitle = locked ? "予約が入っているため変更・削除できません" : undefined;
+              return (
+                <li key={availability.id} className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs font-semibold text-slate-800">
+                    {formatDateKey(toJstDate(availability.startAt))} {toJstTime(availability.startAt)} – {toJstTime(availability.endAt)}
+                    {locked && <span className="ml-2 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">予約あり</span>}
+                  </p>
+                  <div className="flex gap-2">
+                    <button type="button" disabled={locked} title={lockedTitle} onClick={() => setEditor(availability)} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="edit" className="h-3.5 w-3.5" />変更</button>
+                    <button type="button" disabled={locked} title={lockedTitle} onClick={() => { setDeleteError(null); setDeleteTarget(availability); }} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red-200 px-3 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="trash" className="h-3.5 w-3.5" />削除</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <ConfirmDialog open={deleteTarget !== null} title="予約枠を削除しますか？" message={deleteTarget ? `${formatDateKey(toJstDate(deleteTarget.startAt))} ${toJstTime(deleteTarget.startAt)}〜${toJstTime(deleteTarget.endAt)} の予約枠を削除します。` : ""} confirmLabel="削除する" pendingLabel="削除中..." pending={deletePending} error={deleteError} destructive onConfirm={confirmDelete} onCancel={closeDeleteDialog} />
       {editor && <AvailabilityEditor mode={editor === "batch" ? "batch" : "edit"} roomId={roomId} weekStart={weekStart} availability={editor === "batch" ? undefined : editor} onClose={() => setEditor(null)} />}
       <ConfirmDialog open={selection !== null && !dragging} title={selection?.mode === "create" ? "予約枠を作成しますか？" : "受付時間を停止しますか？"} message={selection ? `${formatDateKey(selection.date)} ${minuteLabel(selection.startMinute)}〜${minuteLabel(selection.endMinute)} ${selection.mode === "create" ? "の予約枠を作成します。" : "の受付を停止します。予約可能時間が前後に分割されます。"}` : ""} confirmLabel={selection?.mode === "create" ? "作成する" : "停止する"} pendingLabel={selection?.mode === "create" ? "作成中..." : "停止中..."} pending={stopPending} error={stopError} destructive={selection?.mode === "stop"} onConfirm={confirmSelection} onCancel={() => { setSelection(null); setStopError(null); }} />
     </div>

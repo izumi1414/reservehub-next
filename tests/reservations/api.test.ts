@@ -278,3 +278,35 @@ test("admin reservation list reports finished reservations as COMPLETED without 
   assert.equal(stored.status, "RESERVED");
 });
 
+
+// 認証後にアカウント削除が確定しても、削除済みユーザーの予約が登録されないこと（ユーザー行ロックによる直列化）。
+test("reservation creation is rejected when the account deletion commits first", async () => {
+  const { createReservation } = await import("../../src/lib/reservations/service");
+  const { lockActiveUserForUpdate } = await import("../../src/lib/users/lock");
+  const room = await createRoom("reservation-user-delete-race");
+  await addAvailability(room.id, jst(12, 9), jst(12, 10));
+  const user = await prisma.user.create({
+    data: { name: "Deleting User", email: `deleting-${randomUUID()}@example.test`, passwordHash: "unused" },
+  });
+  createdUserIds.push(user.id);
+
+  let markLocked!: () => void;
+  const locked = new Promise<void>((resolve) => (markLocked = resolve));
+  const deletion = prisma.$transaction(async (tx) => {
+    await lockActiveUserForUpdate(tx, user.id);
+    markLocked();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await tx.user.update({ where: { id: user.id }, data: { deletedAt: new Date() } });
+  });
+  await locked;
+
+  const booking = createReservation(user.id, {
+    roomId: Number(room.id),
+    startAt: new Date(jst(12, 9)),
+    endAt: new Date(jst(12, 10)),
+  });
+  const [, result] = await Promise.allSettled([deletion, booking]);
+
+  assert.equal(result.status, "rejected");
+  assert.equal(await prisma.reservation.count({ where: { userId: user.id } }), 0);
+});
