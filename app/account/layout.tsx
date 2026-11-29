@@ -9,7 +9,15 @@ import { requireUserPage } from "@/src/lib/auth/page";
 export const metadata: Metadata = { title: "アカウント | ReserveHub" };
 
 // 管理者と一般ユーザーで既存のヘッダー構成を切り替える。認可は各ページで requireUserPage を呼ぶ。
-export default async function AccountLayout({ children }: { children: React.ReactNode }) {
+export default function AccountLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f4f6f9]" />}>
+      <AccountFrame>{children}</AccountFrame>
+    </Suspense>
+  );
+}
+
+async function AccountFrame({ children }: { children: React.ReactNode }) {
   const user = await requireUserPage();
 
   if (user.role === UserRole.ADMIN) {
