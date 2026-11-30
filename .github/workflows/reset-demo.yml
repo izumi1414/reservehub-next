@@ -1,0 +1,32 @@
+name: Reset demo data
+
+on:
+  schedule:
+    # 毎日 02:00 JST
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    if: github.repository == 'izumi1414/reservehub-next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+      DEMO_RESET_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate --config prisma7.config.ts
+      - run: npm run db:reset-demo

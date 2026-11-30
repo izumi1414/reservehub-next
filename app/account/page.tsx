@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { UserRole } from "@/app/generated/prisma/client";
 import { requireUserPage } from "@/src/lib/auth/page";
+import { getOwnProfile } from "@/src/lib/users/service";
 import { DeleteAccountSection } from "./_components/delete-account-section";
 
 // C-03
 export default async function AccountPage() {
   const user = await requireUserPage();
+  const profile = await getOwnProfile(user.id);
 
   return (
     <div className="space-y-6">
@@ -45,7 +47,7 @@ export default async function AccountPage() {
         </div>
       </section>
 
-      <DeleteAccountSection />
+      {!profile.isInitialAdmin && <DeleteAccountSection />}
     </div>
   );
 }

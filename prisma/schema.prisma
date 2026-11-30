@@ -22,8 +22,9 @@ model User {
   name         String    @db.VarChar(100)
   email        String    @db.VarChar(255)
   passwordHash String    @map("password_hash") @db.VarChar(255)
-  role         UserRole  @default(USER)
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  role           UserRole  @default(USER)
+  isInitialAdmin Boolean   @default(false) @map("is_initial_admin")
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
