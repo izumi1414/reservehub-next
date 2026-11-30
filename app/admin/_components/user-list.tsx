@@ -14,6 +14,7 @@ export type UserRow = {
   name: string;
   email: string;
   role: Role;
+  isInitialAdmin: boolean;
   createdAt: string;
 };
 
@@ -49,8 +50,11 @@ export function UserList({
     return user.role === "ADMIN" ? "USER" : "ADMIN";
   }
 
-  // 自分自身の降格と最後の管理者の降格はサーバー側でも拒否されるため、ボタンを無効化する。
+  // 初期管理者・自分自身の降格・最後の管理者の降格はサーバー側でも拒否されるため、ボタンを無効化する。
   function canChange(user: UserRow) {
+    if (user.isInitialAdmin) {
+      return false;
+    }
     if (user.role === "ADMIN") {
       return user.id !== currentUserId && adminCount > 1;
     }
@@ -124,6 +128,7 @@ export function UserList({
                   <td className="px-4 py-3 font-semibold text-slate-800">
                     {user.name}
                     {isSelf && <span className="ml-2 text-[10px] text-slate-400">（自分）</span>}
+                    {user.isInitialAdmin && <span className="ml-2 text-[10px] text-slate-400">（初期管理者）</span>}
                   </td>
                   <td className="px-4 py-3 text-slate-600">{user.email}</td>
                   <td className="px-4 py-3">
@@ -144,7 +149,7 @@ export function UserList({
                         setNotice(null);
                         setTarget(user);
                       }}
-                      title={enabled ? undefined : "この管理者の権限は変更できません"}
+                      title={enabled ? undefined : user.isInitialAdmin ? "初期管理者の権限は変更できません" : "この管理者の権限は変更できません"}
                       className="inline-flex h-8 items-center justify-center rounded-md border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {user.role === "ADMIN" ? "一般ユーザーに変更" : "管理者権限を付与"}

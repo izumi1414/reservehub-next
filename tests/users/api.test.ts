@@ -135,6 +135,19 @@ test("business rules reject self-demotion and invalid input", async () => {
   assert.equal((await patchRole(adminCookie, "999999999999", "ADMIN")).status, 404);
 });
 
+// 初期管理者（is_initial_admin）は、他の管理者から権限を変更できないこと。
+test("initial administrator role cannot be changed by another administrator", async () => {
+  const initial = await prisma.user.create({
+    data: { name: "Initial Admin", email: `users-initial-${randomUUID()}@example.test`, passwordHash: "unused", role: "ADMIN", isInitialAdmin: true },
+  });
+  createdUserIds.push(initial.id);
+
+  const demoted = await patchRole(adminCookie, initial.id, "USER");
+  assert.equal(demoted.status, 409);
+  assert.equal((await demoted.json()).error.code, "INITIAL_ADMIN_PROTECTED");
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: initial.id } })).role, "ADMIN");
+});
+
 // 同時に互いを降格させても管理者が0人にならないこと。行ロックにより片方は409 LAST_ADMINになる。
 test("concurrent demotions cannot remove the last administrator", async () => {
   const other = await prisma.user.create({

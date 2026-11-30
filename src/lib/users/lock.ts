@@ -22,9 +22,9 @@ export async function lockActiveUserForShare(tx: Prisma.TransactionClient, userI
 export async function lockActiveUserForUpdate(
   tx: Prisma.TransactionClient,
   userId: bigint,
-): Promise<{ role: UserRole }> {
-  const rows = await tx.$queryRaw<{ role: UserRole }[]>`
-    SELECT role
+): Promise<{ role: UserRole; is_initial_admin: boolean }> {
+  const rows = await tx.$queryRaw<{ role: UserRole; is_initial_admin: boolean }[]>`
+    SELECT role, is_initial_admin
     FROM users
     WHERE id = ${userId} AND deleted_at IS NULL
     FOR UPDATE

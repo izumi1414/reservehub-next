@@ -11,6 +11,7 @@ const userSelect = {
   name: true,
   email: true,
   role: true,
+  isInitialAdmin: true,
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
@@ -122,6 +123,9 @@ export async function deleteOwnAccount(userId: bigint): Promise<void> {
 
     // 本人の行もロックし、同時に予約登録（FOR SHARE）が通って削除済みユーザーに予約が残るのを防ぐ。
     const target = await lockActiveUserForUpdate(tx, userId);
+    if (target.is_initial_admin) {
+      throw new ApiError(409, "INITIAL_ADMIN_PROTECTED", "初期管理者は削除できません。");
+    }
     if (target.role === UserRole.ADMIN && admins.length <= 1) {
       throw new ApiError(409, "LAST_ADMIN", "最後の管理者は削除できません。");
     }
@@ -152,12 +156,15 @@ export async function updateUserRole(actorId: bigint, userId: bigint, role: User
 
     const target = await tx.user.findFirst({
       where: { id: userId, deletedAt: null },
-      select: { role: true },
+      select: { role: true, isInitialAdmin: true },
     });
     if (!target) {
       throw new ApiError(404, "NOT_FOUND", "ユーザーが見つかりません。");
     }
 
+    if (target.isInitialAdmin && target.role !== role) {
+      throw new ApiError(409, "INITIAL_ADMIN_PROTECTED", "初期管理者の権限は変更できません。");
+    }
     if (role === UserRole.USER && actorId === userId) {
       throw new ApiError(409, "SELF_DEMOTION_FORBIDDEN", "自分自身の管理者権限は変更できません。");
     }

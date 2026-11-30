@@ -11,6 +11,13 @@ function requiredEnv(name: string): string {
   return value;
 }
 
+async function markInitialAdmin(prisma: PrismaClient, email: string): Promise<void> {
+  await prisma.user.updateMany({
+    where: { email, role: UserRole.ADMIN, deletedAt: null },
+    data: { isInitialAdmin: true },
+  });
+}
+
 async function main(): Promise<void> {
   const name = requiredEnv("INITIAL_ADMIN_NAME");
   const email = requiredEnv("INITIAL_ADMIN_EMAIL").toLowerCase();
@@ -44,7 +51,8 @@ async function main(): Promise<void> {
         );
       }
 
-      console.info("初期管理者は既に存在するため、既存データを変更しませんでした。");
+      await markInitialAdmin(prisma, email);
+      console.info("初期管理者は既に存在するため、既存データの変更は保護フラグの設定のみです。");
       return;
     }
 
@@ -57,6 +65,7 @@ async function main(): Promise<void> {
           email,
           passwordHash,
           role: UserRole.ADMIN,
+          isInitialAdmin: true,
         },
       });
       console.info("初期管理者を作成しました。");
@@ -70,7 +79,8 @@ async function main(): Promise<void> {
         select: { role: true },
       });
       if (createdByAnotherSeed?.role === UserRole.ADMIN) {
-        console.info("初期管理者は既に存在するため、既存データを変更しませんでした。");
+        await markInitialAdmin(prisma, email);
+        console.info("初期管理者は既に存在するため、既存データの変更は保護フラグの設定のみです。");
         return;
       }
       if (createdByAnotherSeed) {

@@ -60,11 +60,12 @@ test("seed creates one ADMIN and preserves it when rerun", async () => {
       assert.match(firstRun.stdout, /初期管理者を作成しました/);
 
       const first = await client.query(
-        "SELECT role, password_hash FROM users WHERE email = $1 AND deleted_at IS NULL",
+        "SELECT role, password_hash, is_initial_admin FROM users WHERE email = $1 AND deleted_at IS NULL",
         [email],
       );
       assert.equal(first.rowCount, 1);
       assert.equal(first.rows[0].role, "ADMIN");
+      assert.equal(first.rows[0].is_initial_admin, true);
       assert.equal(await bcrypt.compare(originalPassword, first.rows[0].password_hash), true);
 
       const secondRun = runSeed(email, updatedPassword);
@@ -72,11 +73,12 @@ test("seed creates one ADMIN and preserves it when rerun", async () => {
       assert.match(secondRun.stdout, /既に存在するため/);
 
       const second = await client.query(
-        "SELECT role, password_hash FROM users WHERE email = $1 AND deleted_at IS NULL",
+        "SELECT role, password_hash, is_initial_admin FROM users WHERE email = $1 AND deleted_at IS NULL",
         [email],
       );
       assert.equal(second.rowCount, 1);
       assert.equal(second.rows[0].role, "ADMIN");
+      assert.equal(second.rows[0].is_initial_admin, true);
       assert.equal(second.rows[0].password_hash, first.rows[0].password_hash);
       assert.equal(await bcrypt.compare(updatedPassword, second.rows[0].password_hash), false);
     } finally {

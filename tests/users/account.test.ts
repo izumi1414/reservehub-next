@@ -176,6 +176,17 @@ test("account deletion is blocked by future reservations and clears the session 
   assert.equal((await me.GET(req("GET", "/api/users/me", { cookie: cookies[0] }))).status, 401);
 });
 
+// 初期管理者は自分自身で削除できないこと（管理者が他にいても拒否される）。
+test("initial administrator cannot delete its own account", async () => {
+  const { user, cookies } = await createUserWithSessions(1);
+  await prisma.user.update({ where: { id: user.id }, data: { role: "ADMIN", isInitialAdmin: true } });
+
+  const blocked = await me.DELETE(req("DELETE", "/api/users/me", { cookie: cookies[0] }));
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).error.code, "INITIAL_ADMIN_PROTECTED");
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).deletedAt, null);
+});
+
 // 予約登録（ユーザー行を FOR SHARE）が先に進行中なら、アカウント削除はその予約を確認して拒否されること。
 test("account deletion is serialized with concurrent reservation inserts", async () => {
   for (let attempt = 0; attempt < 3; attempt += 1) {
